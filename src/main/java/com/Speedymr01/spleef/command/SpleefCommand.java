@@ -5,6 +5,7 @@ import com.Speedymr01.spleef.arena.Arena;
 import com.Speedymr01.spleef.game.GameManager;
 import com.Speedymr01.spleef.game.SpleefGame;
 import com.Speedymr01.spleef.game.SpleefGame.GameState;
+import com.Speedymr01.spleef.storage.ArenaStore;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
@@ -257,24 +258,26 @@ public class SpleefCommand implements TabExecutor {
             return true;
         }
 
+        ArenaStore store = plugin.getArenaStore();
+
         if (action.equalsIgnoreCase("pos1")) {
-            plugin.getConfig().set("selection." + arenaName + ".pos1", locationToString(player.getLocation()));
-            plugin.saveConfig();
+            store.get().set("selection." + arenaName + ".pos1", locationToString(player.getLocation()));
+            store.save();
             player.sendMessage(Component.text("Position 1 set for arena '" + arenaName + "'.", NamedTextColor.GREEN));
             return true;
         }
 
         if (action.equalsIgnoreCase("pos2")) {
-            plugin.getConfig().set("selection." + arenaName + ".pos2", locationToString(player.getLocation()));
-            plugin.saveConfig();
+            store.get().set("selection." + arenaName + ".pos2", locationToString(player.getLocation()));
+            store.save();
             player.sendMessage(Component.text("Position 2 set for arena '" + arenaName + "'.", NamedTextColor.GREEN));
 
-            if (plugin.getConfig().contains("selection." + arenaName + ".pos1")) {
-                Location pos1 = stringToLocation(plugin.getConfig().getString("selection." + arenaName + ".pos1"));
+            if (store.get().contains("selection." + arenaName + ".pos1")) {
+                Location pos1 = stringToLocation(store.get().getString("selection." + arenaName + ".pos1"));
                 Location pos2 = player.getLocation();
                 createArenaFromSelection(arenaName, pos1, pos2, sender);
-                plugin.getConfig().set("selection." + arenaName, null);
-                plugin.saveConfig();
+                store.get().set("selection." + arenaName, null);
+                store.save();
             }
             return true;
         }

@@ -1,7 +1,7 @@
 name: Spleef
 version: ${project.version}
 main: com.Speedymr01.spleef.SpleefPlugin
-api-version: '1.21'
+api-version: '26.1.2'
 author: Speedymr01
 description: Classic Spleef minigame for Paper
 
@@ -14,4 +14,7 @@ commands:
 permissions:
   spleef.admin:
     description: Allows using admin Spleef commands
+    default: op
+  spleef.update:
+    description: Receive Spleef update notices in chat
     default: op

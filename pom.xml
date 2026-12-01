@@ -7,7 +7,7 @@
     <groupId>com.Speedymr01</groupId>
 
     <artifactId>spleef</artifactId>
-    <version>0.5.0</version>
+    <version>0.6.0</version>
 
     <packaging>jar</packaging>
 
@@ -27,7 +27,7 @@
         <dependency>
             <groupId>io.papermc.paper</groupId>
             <artifactId>paper-api</artifactId>
-            <version>[26.1.2.build,)</version>
+            <version>26.1.2.build.60-stable</version>
             <scope>provided</scope>
         </dependency>
 

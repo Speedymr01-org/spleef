@@ -60,6 +60,17 @@ jobs:
         run: mvn install -DskipTests -q
         working-directory: tournament-manager
 
+      - name: Set project version from tag
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [ -z "$version" ]; then
+            echo "::error::Could not read a version from tag '$GITHUB_REF_NAME'"
+            exit 1
+          fi
+          mvn --no-transfer-progress org.codehaus.mojo:versions-maven-plugin:2.16.2:set -DnewVersion="$version" -DgenerateBackupPoms=false
+          echo "Building version $version"
+
       - name: Build project
         run: pwsh ./build.ps1
 

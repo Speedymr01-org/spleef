@@ -2,8 +2,12 @@ package com.Speedymr01.spleef;
 
 import com.Speedymr01.spleef.api.SpleefAPI;
 import com.Speedymr01.spleef.command.SpleefCommand;
+import com.Speedymr01.spleef.config.ConfigUpdater;
 import com.Speedymr01.spleef.game.GameManager;
 import com.Speedymr01.spleef.listener.GameListener;
+import com.Speedymr01.spleef.storage.ArenaStore;
+import com.Speedymr01.spleef.update.UpdateChecker;
+import com.Speedymr01.spleef.update.UpdateJoinListener;
 import org.bstats.bukkit.Metrics;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -12,6 +16,7 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -21,6 +26,8 @@ public class SpleefPlugin extends JavaPlugin {
 
     private GameManager gameManager;
     private SpleefMinigameProvider provider;
+    private ArenaStore arenaStore;
+    private UpdateChecker updateChecker;
 
     // GUI handlers for config menu
     private final Map<UUID, BiFunction<Player, Integer, Boolean>> guiHandlers = new HashMap<>();
@@ -52,6 +59,18 @@ public class SpleefPlugin extends JavaPlugin {
         instance = this;
         saveDefaultConfig();
 
+        // Arena data used to be stored in config.yml. Move it to arenas.yml before the config
+        // updater rewrites config.yml, otherwise the saved arenas would be dropped as unknown keys.
+        this.arenaStore = new ArenaStore(new File(getDataFolder(), "arenas.yml"), getLogger());
+        if (this.arenaStore.migrateFrom(getConfig())) {
+            getLogger().info("Moved arena data from config.yml to arenas.yml.");
+        }
+
+        // Upgrade the owner's settings config in place: keep every edited value, add new keys and
+        // drop keys the plugin no longer knows about. Runs before anything reads the config.
+        ConfigUpdater.sync(this, "config.yml", "config.yml");
+        reloadConfig();
+
         // Register GUI click listener for config menus
         getServer().getPluginManager().registerEvents(guiListener, this);
 
@@ -59,7 +78,7 @@ public class SpleefPlugin extends JavaPlugin {
         int pluginId = 32518;
         Metrics metrics = new Metrics(this, pluginId);
 
-        this.gameManager = new GameManager(this);
+        this.gameManager = new GameManager(this, arenaStore);
 
         getCommand("spleef").setExecutor(new SpleefCommand(this, gameManager));
         getServer().getPluginManager().registerEvents(new GameListener(this, gameManager), this);
@@ -74,6 +93,12 @@ public class SpleefPlugin extends JavaPlugin {
             this.provider = new SpleefMinigameProvider(this, spleefAPI);
             this.provider.register();
         }
+
+        // Update checking (Modrinth) - asynchronous, never blocks startup. New versions are only
+        // downloaded into plugins/Spleef/update; installing them is left to the server owner.
+        this.updateChecker = new UpdateChecker(this);
+        getServer().getPluginManager().registerEvents(new UpdateJoinListener(this, updateChecker), this);
+        this.updateChecker.start();
 
         getLogger().info("Spleef v" + getDescription().getVersion() + " enabled!");
         getLogger().info(TournamentLink.consoleMessage());
@@ -107,6 +132,14 @@ public class SpleefPlugin extends JavaPlugin {
 
     public GameManager getGameManager() {
         return gameManager;
+    }
+
+    public ArenaStore getArenaStore() {
+        return arenaStore;
+    }
+
+    public UpdateChecker getUpdateChecker() {
+        return updateChecker;
     }
 
     /**

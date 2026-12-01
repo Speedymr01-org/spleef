@@ -14,6 +14,7 @@ A classic Spleef minigame plugin for Paper Minecraft servers. Break snow beneath
 - **Player freeze** — Horizontal movement locked during lobby/countdown (jumping allowed)
 - **Auto floor fill** — Snow floor auto-generates on first join, clears on last leave
 - **Tournament support** — Registers as a [TournamentManager](https://modrinth.com/plugin/tournament-manager) provider, and shows a clickable link to it in chat when a game ends (toggle with `tournament-link` in `config.yml`)
+- **Automatic update checks** – Detects newer releases on Modrinth, downloads them to `plugins/Spleef/update/` and keeps telling the console and operators until you install them
 
 ## Commands
 
@@ -81,12 +82,47 @@ All commands use the `/spleef` namespace. Admin commands require `spleef.admin` 
 | Permission | Default | Description |
 |------------|---------|-------------|
 | `spleef.admin` | OP | Admin commands (arena setup, start/stop) |
+| `spleef.update` | OP | Receive update notices in chat |
+
+
+## Automatic Updates
+
+Spleef checks [Modrinth](https://modrinth.com/plugin/spleef-paper) for a newer release when the server starts (and optionally on an interval). When one is found it is downloaded to `plugins/Spleef/update/`, printed to the console, and shown to operators when they join.
+
+Nothing is installed automatically and the server is never stopped. To update, replace the old Spleef jar in `plugins/` with the downloaded file and restart. The notice keeps appearing until the running version is no longer older than the downloaded jar; the plugin removes already-applied jars from the update folder on startup, so the message stops by itself once you have updated.
+
+There is no update command — the download and the notices are automatic.
+
+### Update configuration
+
+```yaml
+update-checking:
+  enabled: true                # check on startup
+  interval-minutes: 0          # re-check while running (0 = startup only)
+  notify-ops-on-join: true     # remind operators when they join
+  notice-message: "&6[Spleef] &7v%latest% has been downloaded to &f%folder%&7. Replace the old Spleef jar with &f%file%&7 and restart the server. This notice stays until you update."
+  join-message: "&6[Spleef] &7Update v%latest% is waiting in &f%folder%&7. Install &f%file%&7 and restart to stop this message."
+```
+
+Both messages accept `&` colour codes and these placeholders:
+
+| Placeholder | Replaced with |
+|-------------|---------------|
+| `%current%` | The version that is running |
+| `%latest%` | The new version |
+| `%folder%` | Folder the new jar was downloaded to |
+| `%file%` | File name of the new jar |
+| `%download%` | Clickable link to the Modrinth version page |
+| `%url%` | Plain Modrinth version page URL |
+
+`config.yml` is upgraded in place on startup: new keys are added with their defaults, the values you edited are kept, and keys the plugin no longer uses are dropped. Update notices are only sent to players with `spleef.update` (default: OP).
+
 
 ## Installation
 
 1. Download the JAR from [Modrinth](https://modrinth.com/plugin/spleef-paper/versions) or [GitHub Releases](https://github.com/Speedymr01-org/spleef/releases)
 2. Place in your server's `plugins/` folder
-3. Restart the server (or `/reload`)
+3. Start (or restart) the server
 4. Configure arenas using `/spleef arena create`
 
 ## Building from Source
@@ -94,18 +130,19 @@ All commands use the `/spleef` namespace. Admin commands require `spleef.admin` 
 ```bash
 git clone https://github.com/Speedymr01-org/spleef.git
 cd spleef
-./build.bat   # Windows
+pwsh ./build.ps1   # Windows
 # or
-./build.sh    # Linux/Mac
+mvn clean package  # any OS
 ```
 
 Requires JDK 21+ and Maven 3.8+.
 
 ## Technical Details
 
-- Built on Paper API 1.21+
+- Built on Paper API 26.1.2+
 - Full 3D arena snapshot at game start restores all block changes on game end
 - No natural block drops — blocks broken in the arena give snowballs directly
 - Void damage eliminated players; all other damage is cancelled
 - Player locations are saved on join and restored on leave/game end
-- Arena data persists to `config.yml` via the Paper configuration API
+- Arena data persists to `arenas.yml` via the Paper configuration API (existing arena data is moved out of `config.yml` automatically on first start)
+- Downloaded updates are written to `plugins/Spleef/update/` and never installed while the server is running

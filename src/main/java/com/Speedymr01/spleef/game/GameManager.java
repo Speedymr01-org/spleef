@@ -2,6 +2,7 @@ package com.Speedymr01.spleef.game;
 
 import com.Speedymr01.spleef.SpleefPlugin;
 import com.Speedymr01.spleef.arena.Arena;
+import com.Speedymr01.spleef.storage.ArenaStore;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
@@ -14,12 +15,14 @@ import java.util.*;
 public class GameManager {
 
     private final SpleefPlugin plugin;
+    private final ArenaStore store;
     private final Map<String, Arena> arenas;
     private final Map<String, SpleefGame> activeGames;
     private final Set<String> pendingArenas;
 
-    public GameManager(SpleefPlugin plugin) {
+    public GameManager(SpleefPlugin plugin, ArenaStore store) {
         this.plugin = plugin;
+        this.store = store;
         this.arenas = new HashMap<>();
         this.activeGames = new HashMap<>();
         this.pendingArenas = new HashSet<>();
@@ -28,13 +31,13 @@ public class GameManager {
     }
 
     private void loadPendingArenas() {
-        List<String> pending = plugin.getConfig().getStringList("pending-arenas");
+        List<String> pending = store.get().getStringList("pending-arenas");
         pendingArenas.addAll(pending);
     }
 
     private void savePendingArenas() {
-        plugin.getConfig().set("pending-arenas", new ArrayList<>(pendingArenas));
-        plugin.saveConfig();
+        store.get().set("pending-arenas", new ArrayList<>(pendingArenas));
+        store.save();
     }
 
     /**
@@ -63,7 +66,7 @@ public class GameManager {
     }
 
     private void loadArenas() {
-        FileConfiguration config = plugin.getConfig();
+        FileConfiguration config = store.get();
         ConfigurationSection arenasSection = config.getConfigurationSection("arenas");
         if (arenasSection != null) {
             for (String key : arenasSection.getKeys(false)) {
@@ -83,12 +86,12 @@ public class GameManager {
 
     public void saveArena(Arena arena) {
         arenas.put(arena.getName(), arena);
-        ConfigurationSection arenasSection = plugin.getConfig().getConfigurationSection("arenas");
+        ConfigurationSection arenasSection = store.get().getConfigurationSection("arenas");
         if (arenasSection == null) {
-            arenasSection = plugin.getConfig().createSection("arenas");
+            arenasSection = store.get().createSection("arenas");
         }
         arena.save(arenasSection.createSection(arena.getName()));
-        plugin.saveConfig();
+        store.save();
     }
 
     public Optional<Arena> getArena(String name) {
