@@ -26,8 +26,8 @@ sounds: true
 update-checking:
   # Check Modrinth for a newer Spleef version when the server starts
   enabled: true
-  # Re-check while the server is running, in minutes. 0 = only check on startup
-  interval-minutes: 0
+  # Poll Modrinth while the server is running, in minutes (minimum 1). 0 = only check on startup
+  interval-minutes: 10
   # Remind operators in chat when they join while an update is waiting
   notify-ops-on-join: true
   # Message shown when a new version has been downloaded.
@@ -41,3 +41,7 @@ update-checking:
   notice-message: "&6[Spleef] &7v%latest% has been downloaded to &f%folder%&7. Replace the old Spleef jar with &f%file%&7 and restart the server. This notice stays until you update."
   # Chat message shown to operators when they join while an update is waiting
   join-message: "&6[Spleef] &7Update v%latest% is waiting in &f%folder%&7. Install &f%file%&7 and restart to stop this message."
+
+# Internal: version of the bundled config. Older files are migrated on startup, and a value
+# that still holds an old default is replaced when this number goes up.
+config-version: 2

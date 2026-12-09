@@ -87,7 +87,7 @@ All commands use the `/spleef` namespace. Admin commands require `spleef.admin` 
 
 ## Automatic Updates
 
-Spleef checks [Modrinth](https://modrinth.com/plugin/spleef-paper) for a newer release when the server starts (and optionally on an interval). When one is found it is downloaded to `plugins/Spleef/update/`, printed to the console, and shown to operators when they join.
+Spleef checks [Modrinth](https://modrinth.com/plugin/spleef-paper) for a newer release when the server starts and then every 10 minutes while it runs. When one is found it is downloaded to `plugins/Spleef/update/`, printed to the console, and shown to operators when they join. A version is announced once, so the periodic checks do not spam the console.
 
 Nothing is installed automatically and the server is never stopped. To update, replace the old Spleef jar in `plugins/` with the downloaded file and restart. The notice keeps appearing until the running version is no longer older than the downloaded jar; the plugin removes already-applied jars from the update folder on startup, so the message stops by itself once you have updated.
 
@@ -98,7 +98,7 @@ There is no update command — the download and the notices are automatic.
 ```yaml
 update-checking:
   enabled: true                # check on startup
-  interval-minutes: 0          # re-check while running (0 = startup only)
+  interval-minutes: 10         # poll Modrinth while running (0 = startup only)
   notify-ops-on-join: true     # remind operators when they join
   notice-message: "&6[Spleef] &7v%latest% has been downloaded to &f%folder%&7. Replace the old Spleef jar with &f%file%&7 and restart the server. This notice stays until you update."
   join-message: "&6[Spleef] &7Update v%latest% is waiting in &f%folder%&7. Install &f%file%&7 and restart to stop this message."
@@ -115,7 +115,7 @@ Both messages accept `&` colour codes and these placeholders:
 | `%download%` | Clickable link to the Modrinth version page |
 | `%url%` | Plain Modrinth version page URL |
 
-`config.yml` is upgraded in place on startup: new keys are added with their defaults, the values you edited are kept, and keys the plugin no longer uses are dropped. Update notices are only sent to players with `spleef.update` (default: OP).
+`config.yml` is upgraded in place on startup: new keys are added with their defaults, the values you edited are kept, and keys the plugin no longer uses are dropped. When a bundled default changes in a new release, a value that still holds the old default is migrated as well, tracked by `config-version`. Update notices are only sent to players with `spleef.update` (default: OP).
 
 
 ## Installation

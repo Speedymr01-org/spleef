@@ -50,6 +50,9 @@ public final class UpdateChecker {
 
     private static final String API_URL = "https://api.modrinth.com/v2/project/" + PROJECT_ID + "/version";
 
+    /** Default polling interval, mirrors {@code update-checking.interval-minutes} in config.yml. */
+    public static final int DEFAULT_INTERVAL_MINUTES = 10;
+
     /** Default chat message, mirrors the bundled config.yml. */
     public static final String DEFAULT_NOTICE_MESSAGE =
             "&6[Spleef] &7v%latest% has been downloaded to &f%folder%&7. Replace the old Spleef jar with &f%file%&7 and restart the server. This notice stays until you update.";
@@ -85,7 +88,8 @@ public final class UpdateChecker {
         this.folder = new UpdateFolder(new File(plugin.getDataFolder(), "update").toPath());
 
         this.enabled = plugin.getConfig().getBoolean("update-checking.enabled", true);
-        this.intervalMinutes = Math.max(0, plugin.getConfig().getInt("update-checking.interval-minutes", 0));
+        this.intervalMinutes = Math.max(0,
+                plugin.getConfig().getInt("update-checking.interval-minutes", DEFAULT_INTERVAL_MINUTES));
         this.notifyOpsOnJoin = plugin.getConfig().getBoolean("update-checking.notify-ops-on-join", true);
         this.noticeMessage = plugin.getConfig().getString("update-checking.notice-message", DEFAULT_NOTICE_MESSAGE);
         this.joinMessage = plugin.getConfig().getString("update-checking.join-message", DEFAULT_JOIN_MESSAGE);
@@ -106,10 +110,23 @@ public final class UpdateChecker {
         checkAsync(true);
 
         if (intervalMinutes > 0) {
-            long ticks = intervalMinutes * 60L * 20L;
+            long ticks = intervalTicks(intervalMinutes);
             Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, () -> checkAsync(false), ticks, ticks);
             plugin.getLogger().info("Update checking every " + intervalMinutes + " minute(s).");
         }
+    }
+
+    /**
+     * Converts a polling interval to server ticks ({@code minutes * 60 * 20}).
+     *
+     * @param minutes configured interval, values below one mean "no polling"
+     * @return the interval in ticks, or 0 when polling is off
+     */
+    static long intervalTicks(int minutes) {
+        if (minutes <= 0) {
+            return 0L;
+        }
+        return minutes * 60L * 20L;
     }
 
     // ------------------------------------------------------------------

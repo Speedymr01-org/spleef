@@ -32,6 +32,14 @@ public class SpleefPlugin extends JavaPlugin {
     // GUI handlers for config menu
     private final Map<UUID, BiFunction<Player, Integer, Boolean>> guiHandlers = new HashMap<>();
 
+    /**
+     * Default values that changed in a newer release, keyed by the {@code config-version} that
+     * introduced them. A file from an older version that still holds the old default is migrated
+     * on startup; a value the owner changed is kept as it is.
+     */
+    private static final Map<Integer, Map<String, Object>> CONFIG_MIGRATIONS = Map.of(
+            2, Map.of("update-checking.interval-minutes", 0));
+
     private final Listener guiListener = new Listener() {
         @EventHandler
         public void onInventoryClick(InventoryClickEvent event) {
@@ -54,6 +62,14 @@ public class SpleefPlugin extends JavaPlugin {
         }
     };
 
+    /**
+     * Rewrites {@code config.yml} from the bundled template, migrating values whose bundled
+     * default changed since the file was written.
+     */
+    public void syncConfig() {
+        ConfigUpdater.sync(this, "config.yml", "config.yml", CONFIG_MIGRATIONS);
+    }
+
     @Override
     public void onEnable() {
         instance = this;
@@ -68,7 +84,7 @@ public class SpleefPlugin extends JavaPlugin {
 
         // Upgrade the owner's settings config in place: keep every edited value, add new keys and
         // drop keys the plugin no longer knows about. Runs before anything reads the config.
-        ConfigUpdater.sync(this, "config.yml", "config.yml");
+        syncConfig();
         reloadConfig();
 
         // Register GUI click listener for config menus

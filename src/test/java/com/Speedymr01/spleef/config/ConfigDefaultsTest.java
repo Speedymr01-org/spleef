@@ -1,5 +1,6 @@
 package com.Speedymr01.spleef.config;
 
+import com.Speedymr01.spleef.update.UpdateChecker;
 import org.bukkit.configuration.MemoryConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,10 @@ class ConfigDefaultsTest {
         assertEquals(5, config.getInt("countdown-seconds"));
         assertTrue(config.getBoolean("sounds"));
         assertFalse(config.getBoolean("verbose-logging"), "verbose logging should be off by default");
+        assertEquals(UpdateChecker.DEFAULT_INTERVAL_MINUTES,
+                config.getInt("update-checking.interval-minutes"),
+                "the bundled polling interval should match UpdateChecker's default");
+        assertEquals(2, config.getInt("config-version"), "the bundled config should be at version 2");
     }
 
     @Test

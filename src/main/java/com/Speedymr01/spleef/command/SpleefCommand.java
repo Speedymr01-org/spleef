@@ -2,7 +2,6 @@ package com.Speedymr01.spleef.command;
 
 import com.Speedymr01.spleef.SpleefPlugin;
 import com.Speedymr01.spleef.arena.Arena;
-import com.Speedymr01.spleef.config.ConfigUpdater;
 import com.Speedymr01.spleef.game.GameManager;
 import com.Speedymr01.spleef.game.SpleefGame;
 import com.Speedymr01.spleef.game.SpleefGame.GameState;
@@ -192,7 +191,7 @@ public class SpleefCommand implements TabExecutor {
             return true;
         }
 
-        ConfigUpdater.sync(plugin, "config.yml", "config.yml");
+        plugin.syncConfig();
         plugin.reloadConfig();
         gameManager.reloadArenas();
         sender.sendMessage(Component.text("Spleef configuration and arenas reloaded.", NamedTextColor.GREEN));

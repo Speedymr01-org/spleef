@@ -40,7 +40,7 @@ public final class ConfigUpdater {
 
     /** What a merge did, for logging. */
     public record SyncResult(List<String> added, List<String> removed, List<String> kept,
-                              String text, boolean changed) {
+                             List<String> migrated, String text, boolean changed) {
     }
 
     /** Where a value sits in the template text. */
@@ -57,6 +57,19 @@ public final class ConfigUpdater {
      * @param fileName file name inside the plugin data folder
      */
     public static void sync(JavaPlugin plugin, String resource, String fileName) {
+        sync(plugin, resource, fileName, Map.of());
+    }
+
+    /**
+     * Syncs a data file and migrates values whose bundled default changed in a newer release.
+     *
+     * @param oldDefaults keyed by the {@code config-version} that introduced the new default. When
+     *                    the file on disk is older than that version, a stored value that still
+     *                    equals the recorded old default is replaced by the bundled value. A value
+     *                    the owner changed is never touched.
+     */
+    public static void sync(JavaPlugin plugin, String resource, String fileName,
+                            Map<Integer, Map<String, Object>> oldDefaults) {
         File file = new File(plugin.getDataFolder(), fileName);
         if (!file.exists()) {
             plugin.saveResource(fileName, false);
@@ -79,7 +92,7 @@ public final class ConfigUpdater {
         }
 
         String currentText = read(file);
-        SyncResult result = merge(template, current, currentText);
+        SyncResult result = merge(template, current, currentText, oldDefaults);
         if (!result.changed()) {
             return;
         }
@@ -120,6 +133,9 @@ public final class ConfigUpdater {
         if (!result.removed().isEmpty()) {
             plugin.getLogger().info("  removed: " + String.join(", ", result.removed()));
         }
+        if (!result.migrated().isEmpty()) {
+            plugin.getLogger().info("  migrated: " + String.join(", ", result.migrated()));
+        }
     }
 
     /**
@@ -130,6 +146,17 @@ public final class ConfigUpdater {
      * @param currentText the owner's file as it is on disk, may be null
      */
     public static SyncResult merge(String template, ConfigurationSection current, String currentText) {
+        return merge(template, current, currentText, Map.of());
+    }
+
+    /**
+     * Builds the new file and migrates defaults that changed with a {@code config-version} bump.
+     *
+     * @param oldDefaults keyed by the config version that introduced the new default, see
+     *                    {@link #sync(JavaPlugin, String, String, Map)}
+     */
+    public static SyncResult merge(String template, ConfigurationSection current, String currentText,
+                                   Map<Integer, Map<String, Object>> oldDefaults) {
         // The file is worked on with plain line feeds, so a Windows file and a Linux file end up
         // the same and the merge converges.
         String normalised = template.replace("\r\n", "\n");
@@ -137,6 +164,9 @@ public final class ConfigUpdater {
         List<String> added = new ArrayList<>();
         List<String> kept = new ArrayList<>();
         List<String> removed = new ArrayList<>();
+        List<String> migrated = new ArrayList<>();
+
+        applyDefaultChanges(normalised, current, oldDefaults, migrated);
 
         // The owner's paths that the template does not know any more.
         for (String path : paths(current)) {
@@ -193,7 +223,64 @@ public final class ConfigUpdater {
         String text = rebuild(lines, replacements, dropped, blocks);
         boolean changed = currentText == null || !text.equals(currentText.replace("\r\n", "\n"));
         return new SyncResult(List.copyOf(added), List.copyOf(removed), List.copyOf(kept),
-                text, changed);
+                List.copyOf(migrated), text, changed);
+    }
+
+    /**
+     * Replaces values that still hold the default of an older release with the bundled default and
+     * writes the bundled {@code config-version}.
+     *
+     * <p>This runs before the merge, so a migrated value is written like any other owner value.
+     * Nothing happens when the file is already on the bundled version or when the owner changed the
+     * value away from the old default.
+     */
+    private static void applyDefaultChanges(String templateText, ConfigurationSection current,
+                                            Map<Integer, Map<String, Object>> oldDefaults,
+                                            List<String> migrated) {
+        if (oldDefaults == null || oldDefaults.isEmpty()) {
+            return;
+        }
+
+        YamlConfiguration template = new YamlConfiguration();
+        try {
+            template.loadFromString(templateText);
+        } catch (Exception ex) {
+            return;
+        }
+
+        int bundled = template.getInt("config-version", 0);
+        int onDisk = current.getInt("config-version", 0);
+        if (bundled <= onDisk) {
+            return;
+        }
+
+        for (Map.Entry<Integer, Map<String, Object>> entry : oldDefaults.entrySet()) {
+            int introducedIn = entry.getKey();
+            if (introducedIn <= onDisk || introducedIn > bundled) {
+                continue;
+            }
+            for (Map.Entry<String, Object> change : entry.getValue().entrySet()) {
+                String path = change.getKey();
+                if (!current.isSet(path) || !sameValue(current.get(path), change.getValue())) {
+                    continue;
+                }
+                Object replacement = template.get(path);
+                if (replacement == null || sameValue(replacement, change.getValue())) {
+                    continue;
+                }
+                current.set(path, replacement);
+                migrated.add(path + ": " + change.getValue() + " -> " + replacement);
+            }
+        }
+
+        if (bundled != onDisk) {
+            current.set("config-version", bundled);
+        }
+    }
+
+    /** Compares two YAML scalars, so an Integer and a Long with the same value count as equal. */
+    private static boolean sameValue(Object first, Object second) {
+        return String.valueOf(first).equals(String.valueOf(second));
     }
 
     // ------------------------------------------------------------------- text
