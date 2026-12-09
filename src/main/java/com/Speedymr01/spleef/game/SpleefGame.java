@@ -5,15 +5,22 @@ import com.Speedymr01.spleef.TournamentLink;
 import com.Speedymr01.spleef.arena.Arena;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.title.Title;
+import org.bukkit.Color;
+import org.bukkit.FireworkEffect;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.Firework;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.FireworkMeta;
 
+import java.time.Duration;
 import java.util.*;
 
 /**
@@ -31,6 +38,7 @@ public class SpleefGame {
     private Map<Location, BlockData> arenaSnapshot;
     private GameState state;
     private int taskId;
+    private int actionBarTaskId;
     private int startedPlayerCount;
 
     public enum GameState {
@@ -48,6 +56,7 @@ public class SpleefGame {
         this.teams = new ArrayList<>();
         this.state = GameState.WAITING;
         this.taskId = -1;
+        this.actionBarTaskId = -1;
         this.startedPlayerCount = 0;
     }
 
@@ -106,6 +115,7 @@ public class SpleefGame {
         player.teleport(spawn);
         player.sendMessage(Component.text("You joined the Spleef game!", NamedTextColor.GREEN));
         broadcast(Component.text(player.getName() + " joined the game! (" + players.size() + "/" + maxPlayers + ")", NamedTextColor.YELLOW));
+        playSound(player, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.2f);
 
         // Fill the arena floor with snow when the first player joins
         if (wasEmpty) {
@@ -244,12 +254,33 @@ public class SpleefGame {
         }
 
         state = GameState.COUNTDOWN;
-        broadcast(Component.text("Game starting in 5 seconds!", NamedTextColor.GREEN));
+        int seconds = resolveCountdownSeconds(plugin.getConfig().getInt("countdown-seconds", 5));
+        broadcast(Component.text("Game starting in " + seconds + " seconds!", NamedTextColor.GREEN));
 
-        taskId = plugin.getServer().getScheduler().scheduleSyncDelayedTask(plugin, () -> {
+        int[] remaining = {seconds};
+        taskId = plugin.getServer().getScheduler().scheduleSyncRepeatingTask(plugin, () -> {
             if (state != GameState.COUNTDOWN) return;
-            beginGame();
-        }, 100L); // 5 seconds
+            remaining[0]--;
+            if (remaining[0] <= 0) {
+                plugin.getServer().getScheduler().cancelTask(taskId);
+                taskId = -1;
+                beginGame();
+            } else {
+                broadcast(Component.text(remaining[0] + "...", NamedTextColor.YELLOW));
+                for (Player player : players) {
+                    playSound(player, Sound.BLOCK_NOTE_BLOCK_HAT, 1f, 1f);
+                }
+            }
+        }, 20L, 20L);
+    }
+
+    /**
+     * Resolves the configured countdown length, falling back to 5 seconds for invalid values and
+     * capping it at 60 so a bad config cannot stall the lobby.
+     */
+    static int resolveCountdownSeconds(int configured) {
+        if (configured <= 0) return 5;
+        return Math.min(configured, 60);
     }
 
     private void beginGame() {
@@ -290,7 +321,10 @@ public class SpleefGame {
             player.setFoodLevel(20);
             player.setSaturation(10);
             player.setHealth(20);
+            playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 1.5f);
         }
+
+        startActionBarTask();
 
         // Fire API event
         plugin.getServer().getPluginManager().callEvent(new com.Speedymr01.spleef.api.event.SpleefGameStartEvent(this));
@@ -320,6 +354,8 @@ public class SpleefGame {
 
         alivePlayers.remove(player);
         player.setGameMode(GameMode.SPECTATOR);
+        player.sendMessage(Component.text("You were eliminated! You are now spectating.", NamedTextColor.RED));
+        playSound(player, Sound.ENTITY_ITEM_BREAK, 1f, 1f);
 
         if (isTeamGame()) {
             GameTeam team = GameTeam.getPlayerTeam(teams, player);
@@ -348,6 +384,7 @@ public class SpleefGame {
 
     private void endGame() {
         state = GameState.FINISHED;
+        cancelActionBarTask();
 
         if (isTeamGame()) {
             List<GameTeam> aliveTeams = teams.stream().filter(GameTeam::isAlive).toList();
@@ -356,6 +393,7 @@ public class SpleefGame {
                 broadcast(winner.getDisplayName().append(Component.text(" wins the Spleef game!", NamedTextColor.GOLD)));
                 for (Player member : winner.getMembers()) {
                     member.sendMessage(Component.text("Congratulations! Your team won!", NamedTextColor.GREEN));
+                    celebrate(member);
                 }
             } else {
                 broadcast(Component.text("The game ended in a tie!", NamedTextColor.GRAY));
@@ -364,6 +402,7 @@ public class SpleefGame {
             Player winner = alivePlayers.get(0);
             broadcast(Component.text(winner.getName() + " wins the Spleef game!", NamedTextColor.GOLD));
             winner.sendMessage(Component.text("Congratulations! You won!", NamedTextColor.GREEN));
+            celebrate(winner);
         } else if (alivePlayers.isEmpty()) {
             broadcast(Component.text("The game ended in a tie!", NamedTextColor.GRAY));
         } else {
@@ -417,6 +456,7 @@ public class SpleefGame {
             plugin.getServer().getScheduler().cancelTask(taskId);
             taskId = -1;
         }
+        cancelActionBarTask();
         if (state == GameState.ACTIVE || state == GameState.COUNTDOWN) {
             broadcast(Component.text("Game has been stopped.", NamedTextColor.RED));
             for (Player player : players) {
@@ -465,7 +505,59 @@ public class SpleefGame {
 
             // Give the player a snowball for every block broken
             player.getInventory().addItem(new ItemStack(Material.SNOWBALL));
+            playSound(player, Sound.BLOCK_SNOW_BREAK, 0.7f, 1.4f);
         }
+    }
+
+    // ── Feedback ────────────────────────────────────────────────────────
+
+    private void startActionBarTask() {
+        actionBarTaskId = plugin.getServer().getScheduler().scheduleSyncRepeatingTask(plugin, () -> {
+            if (state != GameState.ACTIVE) return;
+            Component bar = Component.text("Alive: ", NamedTextColor.GRAY)
+                    .append(Component.text(alivePlayers.size(), NamedTextColor.WHITE));
+            for (Player player : players) {
+                player.sendActionBar(bar);
+            }
+        }, 0L, 20L);
+    }
+
+    private void cancelActionBarTask() {
+        if (actionBarTaskId != -1) {
+            plugin.getServer().getScheduler().cancelTask(actionBarTaskId);
+            actionBarTaskId = -1;
+        }
+    }
+
+    private void celebrate(Player winner) {
+        winner.showTitle(Title.title(
+                Component.text("Victory!", NamedTextColor.GOLD),
+                Component.text("You won the Spleef game!", NamedTextColor.YELLOW),
+                Title.Times.times(Duration.ofMillis(200), Duration.ofSeconds(2), Duration.ofMillis(500))));
+        playSound(winner, Sound.ENTITY_PLAYER_LEVELUP, 1f, 1f);
+        spawnFirework(winner.getLocation());
+    }
+
+    private void spawnFirework(Location location) {
+        if (location == null || location.getWorld() == null) return;
+        Firework firework = location.getWorld().spawn(location, Firework.class);
+        FireworkMeta meta = firework.getFireworkMeta();
+        meta.addEffect(FireworkEffect.builder()
+                .withColor(Color.YELLOW, Color.ORANGE)
+                .with(FireworkEffect.Type.BALL)
+                .withFlicker()
+                .build());
+        meta.setPower(1);
+        firework.setFireworkMeta(meta);
+    }
+
+    private boolean soundsEnabled() {
+        return plugin.getConfig().getBoolean("sounds", true);
+    }
+
+    private void playSound(Player player, Sound sound, float volume, float pitch) {
+        if (!soundsEnabled()) return;
+        player.playSound(player.getLocation(), sound, volume, pitch);
     }
 
     private void broadcast(Component message) {

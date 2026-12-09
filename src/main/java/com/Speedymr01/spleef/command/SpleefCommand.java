@@ -2,6 +2,7 @@ package com.Speedymr01.spleef.command;
 
 import com.Speedymr01.spleef.SpleefPlugin;
 import com.Speedymr01.spleef.arena.Arena;
+import com.Speedymr01.spleef.config.ConfigUpdater;
 import com.Speedymr01.spleef.game.GameManager;
 import com.Speedymr01.spleef.game.SpleefGame;
 import com.Speedymr01.spleef.game.SpleefGame.GameState;
@@ -25,7 +26,7 @@ public class SpleefCommand implements TabExecutor {
     private final SpleefPlugin plugin;
     private final GameManager gameManager;
 
-    private static final List<String> SUB_COMMANDS = Arrays.asList("join", "leave", "start", "stop", "arena", "list", "info");
+    private static final List<String> SUB_COMMANDS = Arrays.asList("join", "leave", "start", "stop", "arena", "list", "info", "reload");
 
     public SpleefCommand(SpleefPlugin plugin, GameManager gameManager) {
         this.plugin = plugin;
@@ -35,7 +36,7 @@ public class SpleefCommand implements TabExecutor {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) {
-            sender.sendMessage(Component.text("Usage: /spleef <join|leave|start|stop|arena|list|info>", NamedTextColor.RED));
+            sender.sendMessage(Component.text("Usage: /spleef <join|leave|start|stop|arena|list|info|reload>", NamedTextColor.RED));
             return true;
         }
 
@@ -54,6 +55,8 @@ public class SpleefCommand implements TabExecutor {
                 return handleList(sender);
             case "info":
                 return handleInfo(sender, args);
+            case "reload":
+                return handleReload(sender);
             default:
                 sender.sendMessage(Component.text("Unknown subcommand: " + args[0], NamedTextColor.RED));
                 return true;
@@ -73,22 +76,40 @@ public class SpleefCommand implements TabExecutor {
         }
 
         if (args.length < 2) {
-            // Find first available game or arena
-            if (gameManager.getActiveGames().isEmpty()) {
-                // Try to auto-start a game on the first arena
-                if (gameManager.getArenas().isEmpty()) {
-                    player.sendMessage(Component.text("No arenas available! An admin must set one up.", NamedTextColor.RED));
+            // Games that are still waiting are the only ones players can join.
+            List<SpleefGame> joinable = gameManager.getActiveGames().stream()
+                    .filter(g -> g.getState() == GameState.WAITING)
+                    .collect(Collectors.toList());
+
+            if (!joinable.isEmpty()) {
+                if (joinable.size() > 1) {
+                    sendArenaChoices(player, joinable.stream().map(g -> g.getArena().getName()).collect(Collectors.toList()));
                     return true;
                 }
-                Arena arena = gameManager.getArenas().iterator().next();
-                SpleefGame game = gameManager.createGame(arena);
-                game.addPlayer(player);
-                player.sendMessage(Component.text("Created new game on arena: " + arena.getName(), NamedTextColor.GREEN));
-            } else {
-                // Join the first available game
-                SpleefGame game = gameManager.getActiveGames().iterator().next();
-                game.addPlayer(player);
+                joinable.get(0).addPlayer(player);
+                return true;
             }
+
+            if (!gameManager.getActiveGames().isEmpty()) {
+                player.sendMessage(Component.text("No games are accepting players right now.", NamedTextColor.RED));
+                return true;
+            }
+
+            // No active game, so start one on an arena.
+            List<Arena> arenas = new ArrayList<>(gameManager.getArenas());
+            if (arenas.isEmpty()) {
+                player.sendMessage(Component.text("No arenas available! An admin must set one up.", NamedTextColor.RED));
+                return true;
+            }
+            if (arenas.size() > 1) {
+                sendArenaChoices(player, arenas.stream().map(Arena::getName).collect(Collectors.toList()));
+                return true;
+            }
+
+            Arena arena = arenas.get(0);
+            SpleefGame game = gameManager.createGame(arena);
+            game.addPlayer(player);
+            player.sendMessage(Component.text("Created new game on arena: " + arena.getName(), NamedTextColor.GREEN));
             return true;
         }
 
@@ -102,6 +123,13 @@ public class SpleefCommand implements TabExecutor {
         });
 
         return true;
+    }
+
+    private void sendArenaChoices(Player player, List<String> names) {
+        player.sendMessage(Component.text("Multiple arenas available - pick one:", NamedTextColor.YELLOW));
+        for (String name : names) {
+            player.sendMessage(Component.text(" - /spleef join " + name, NamedTextColor.WHITE));
+        }
     }
 
     private boolean handleLeave(CommandSender sender) {
@@ -158,6 +186,24 @@ public class SpleefCommand implements TabExecutor {
         return true;
     }
 
+    private boolean handleReload(CommandSender sender) {
+        if (!sender.hasPermission("spleef.admin")) {
+            sender.sendMessage(Component.text("You don't have permission!", NamedTextColor.RED));
+            return true;
+        }
+
+        ConfigUpdater.sync(plugin, "config.yml", "config.yml");
+        plugin.reloadConfig();
+        gameManager.reloadArenas();
+        sender.sendMessage(Component.text("Spleef configuration and arenas reloaded.", NamedTextColor.GREEN));
+
+        if (!gameManager.getActiveGames().isEmpty()) {
+            sender.sendMessage(Component.text("Note: " + gameManager.getActiveGames().size()
+                    + " running game(s) keep the settings they started with.", NamedTextColor.YELLOW));
+        }
+        return true;
+    }
+
     @SuppressWarnings("deprecation")
     private boolean handleArena(CommandSender sender, String[] args) {
         if (!sender.hasPermission("spleef.admin")) {
@@ -166,7 +212,7 @@ public class SpleefCommand implements TabExecutor {
         }
 
         if (args.length < 2) {
-            sender.sendMessage(Component.text("Usage: /spleef arena <create|pos1|pos2|addspawn|type|players-needed> <name>", NamedTextColor.RED));
+            sender.sendMessage(Component.text("Usage: /spleef arena <create|pos1|pos2|addspawn|type|players-needed|remove> <name>", NamedTextColor.RED));
             return true;
         }
 
@@ -197,6 +243,15 @@ public class SpleefCommand implements TabExecutor {
 
         if (!gameManager.isArenaRegistered(arenaName)) {
             sender.sendMessage(Component.text("Arena '" + arenaName + "' not found! Use /spleef arena create " + arenaName + " first.", NamedTextColor.RED));
+            return true;
+        }
+
+        if (action.equalsIgnoreCase("remove")) {
+            if (gameManager.removeArena(arenaName)) {
+                sender.sendMessage(Component.text("Arena '" + arenaName + "' removed.", NamedTextColor.GREEN));
+            } else {
+                sender.sendMessage(Component.text("Arena '" + arenaName + "' not found!", NamedTextColor.RED));
+            }
             return true;
         }
 
@@ -401,7 +456,7 @@ public class SpleefCommand implements TabExecutor {
         }
         if (args.length == 2) {
             if (args[0].equalsIgnoreCase("arena")) {
-                return Arrays.asList("create", "pos1", "pos2", "addspawn", "type", "players-needed").stream()
+                return Arrays.asList("create", "pos1", "pos2", "addspawn", "type", "players-needed", "remove").stream()
                         .filter(s -> s.startsWith(args[1].toLowerCase()))
                         .collect(Collectors.toList());
             }

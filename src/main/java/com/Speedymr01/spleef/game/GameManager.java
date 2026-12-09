@@ -8,6 +8,7 @@ import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 
 import java.util.*;
+import java.util.logging.Logger;
 
 /**
  * Manages Spleef games and arenas.
@@ -16,13 +17,19 @@ public class GameManager {
 
     private final SpleefPlugin plugin;
     private final ArenaStore store;
+    private final Logger logger;
     private final Map<String, Arena> arenas;
     private final Map<String, SpleefGame> activeGames;
     private final Set<String> pendingArenas;
 
     public GameManager(SpleefPlugin plugin, ArenaStore store) {
+        this(plugin, store, plugin.getLogger());
+    }
+
+    GameManager(SpleefPlugin plugin, ArenaStore store, Logger logger) {
         this.plugin = plugin;
         this.store = store;
+        this.logger = logger;
         this.arenas = new HashMap<>();
         this.activeGames = new HashMap<>();
         this.pendingArenas = new HashSet<>();
@@ -75,9 +82,9 @@ public class GameManager {
                     try {
                         Arena arena = Arena.load(section);
                         arenas.put(arena.getName(), arena);
-                        plugin.getLogger().info("Loaded arena: " + arena.getName());
+                        logger.info("Loaded arena: " + arena.getName());
                     } catch (Exception e) {
-                        plugin.getLogger().warning("Failed to load arena '" + key + "': " + e.getMessage());
+                        logger.warning("Failed to load arena '" + key + "': " + e.getMessage());
                     }
                 }
             }
@@ -92,6 +99,39 @@ public class GameManager {
         }
         arena.save(arenasSection.createSection(arena.getName()));
         store.save();
+    }
+
+    /**
+     * Removes an arena (or pending arena) and stops any game still running on it.
+     *
+     * @return {@code true} if an arena or pending entry was removed
+     */
+    public boolean removeArena(String name) {
+        SpleefGame game = activeGames.get(name);
+        if (game != null) {
+            game.stop();
+        }
+
+        boolean removed = arenas.remove(name) != null;
+        boolean pendingRemoved = pendingArenas.remove(name);
+        if (!removed && !pendingRemoved) {
+            return false;
+        }
+
+        store.get().set("arenas." + name, null);
+        savePendingArenas();
+        store.save();
+        return true;
+    }
+
+    /**
+     * Re-reads {@code arenas.yml} from disk. Active games keep the arena objects they started with.
+     */
+    public void reloadArenas() {
+        arenas.clear();
+        pendingArenas.clear();
+        loadPendingArenas();
+        loadArenas();
     }
 
     public Optional<Arena> getArena(String name) {
