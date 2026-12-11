@@ -4,18 +4,14 @@ description: AI-powered issue triage - sets Priority and Effort fields
 on:
   issues:
     types: [opened]
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       issue_number:
         description: "Issue number to triage"
         required: true
         type: string
-
-permissions:
-  issues: write
-  contents: read
-  # actions/cache needs this to save the model weights
-  actions: write
 
 # The model is pulled and run locally on the runner (no cloud API, no API key).
 # gpt-oss:120b (65GB) cannot run on a stock runner (16GB RAM / ~14GB disk), so this
@@ -28,9 +24,67 @@ env:
   OLLAMA_CACHE_KEY: ollama-qwen3-8b-v1
 
 jobs:
+  warm-model-cache:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: write
+    steps:
+      - name: Install Ollama
+        timeout-minutes: 15
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          ollama --version
+
+      - name: Start Ollama server
+        timeout-minutes: 5
+        run: |
+          sudo systemctl stop ollama > /dev/null 2>&1 || true
+          sudo systemctl disable ollama > /dev/null 2>&1 || true
+          pkill -f "ollama serve" > /dev/null 2>&1 || true
+          sleep 1
+          export OLLAMA_MODELS="${HOME}/.ollama/models"
+          nohup ollama serve > /tmp/ollama-serve.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS "http://${OLLAMA_HOST}/api/version" > /dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/ollama-serve.log || true
+          exit 1
+
+      - name: Restore model weights
+        uses: actions/cache@v4
+        with:
+          path: ~/.ollama/models
+          key: ${{ env.OLLAMA_CACHE_KEY }}
+
+      - name: Pull model
+        timeout-minutes: 30
+        run: |
+          if ollama show "${OLLAMA_MODEL}" > /dev/null 2>&1; then
+            echo "Model ${OLLAMA_MODEL} already cached"
+            exit 0
+          fi
+          for attempt in 1 2 3; do
+            echo "Pulling ${OLLAMA_MODEL} (attempt ${attempt}/3)"
+            if ollama pull "${OLLAMA_MODEL}"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
+
   triage:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    permissions:
+      actions: read
+      contents: read
+      issues: write
     steps:
       - name: Install Ollama
         id: ollama_install
