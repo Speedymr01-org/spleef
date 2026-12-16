@@ -17,6 +17,23 @@ countdown-seconds: 5
 # Play sound effects for game events (join, countdown, block break, elimination, win)
 sounds: true
 
+# Particle outline of arena bounds while an arena is being created
+#
+# After /spleef arena pos1 the box follows you until /spleef arena pos2 is set, then the
+# finished box stays visible for show-seconds so you can check the bounds.
+# /spleef arena outline <name> [seconds] shows the bounds of an existing arena again
+# (run it a second time to hide them).
+arena-preview:
+  # Draw the bounds with particles (false turns the preview off completely)
+  enabled: true
+  # Seconds the finished box stays visible after pos2 (1-300)
+  show-seconds: 10
+  # Particle used for the outline, any particle name (e.g. END_ROD, HAPPY_VILLAGER, GLOW).
+  # Particles that need extra data (DUST, BLOCK, ITEM, ...) fall back to END_ROD.
+  particle: END_ROD
+  # Distance between two particles along an edge, in blocks (0.25-4.0)
+  spacing: 1.0
+
 # Automatic update checking (Modrinth: https://modrinth.com/plugin/spleef-paper)
 #
 # A newer version is downloaded to plugins/Spleef/update/ and announced in the console

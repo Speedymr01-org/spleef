@@ -2,6 +2,7 @@ package com.Speedymr01.spleef.command;
 
 import com.Speedymr01.spleef.SpleefPlugin;
 import com.Speedymr01.spleef.arena.Arena;
+import com.Speedymr01.spleef.arena.BoundaryPreview;
 import com.Speedymr01.spleef.game.GameManager;
 import com.Speedymr01.spleef.game.SpleefGame;
 import com.Speedymr01.spleef.game.SpleefGame.GameState;
@@ -193,6 +194,7 @@ public class SpleefCommand implements TabExecutor {
 
         plugin.syncConfig();
         plugin.reloadConfig();
+        plugin.getBoundaryPreview().reloadSettings();
         gameManager.reloadArenas();
         sender.sendMessage(Component.text("Spleef configuration and arenas reloaded.", NamedTextColor.GREEN));
 
@@ -211,7 +213,7 @@ public class SpleefCommand implements TabExecutor {
         }
 
         if (args.length < 2) {
-            sender.sendMessage(Component.text("Usage: /spleef arena <create|pos1|pos2|addspawn|type|players-needed|remove> <name>", NamedTextColor.RED));
+            sender.sendMessage(Component.text("Usage: /spleef arena <create|pos1|pos2|addspawn|type|players-needed|outline|remove> <name>", NamedTextColor.RED));
             return true;
         }
 
@@ -247,6 +249,7 @@ public class SpleefCommand implements TabExecutor {
 
         if (action.equalsIgnoreCase("remove")) {
             if (gameManager.removeArena(arenaName)) {
+                plugin.getBoundaryPreview().stopArena(arenaName);
                 sender.sendMessage(Component.text("Arena '" + arenaName + "' removed.", NamedTextColor.GREEN));
             } else {
                 sender.sendMessage(Component.text("Arena '" + arenaName + "' not found!", NamedTextColor.RED));
@@ -307,6 +310,39 @@ public class SpleefCommand implements TabExecutor {
             return true;
         }
 
+        // outline shows the arena's bounds with particles (run it again to hide them)
+        if (action.equalsIgnoreCase("outline")) {
+            if (player == null) {
+                sender.sendMessage(Component.text("Must be a player to use this command!", NamedTextColor.RED));
+                return true;
+            }
+            if (!plugin.getBoundaryPreview().isEnabled()) {
+                player.sendMessage(Component.text("Arena preview is turned off in config.yml (arena-preview.enabled).", NamedTextColor.RED));
+                return true;
+            }
+            int duration = plugin.getBoundaryPreview().getShowSeconds();
+            if (args.length > 3) {
+                try {
+                    duration = BoundaryPreview.clampSeconds(Integer.parseInt(args[3]));
+                } catch (NumberFormatException e) {
+                    player.sendMessage(Component.text("Invalid number of seconds: " + args[3], NamedTextColor.RED));
+                    return true;
+                }
+            }
+            final int seconds = duration;
+            gameManager.getArena(arenaName).ifPresentOrElse(arena -> {
+                if (plugin.getBoundaryPreview().toggleOutline(player, arena, seconds)) {
+                    player.sendMessage(Component.text("Showing bounds of arena '" + arenaName + "' with particles for "
+                            + seconds + " second(s). Run the command again to hide them.", NamedTextColor.GREEN));
+                } else {
+                    player.sendMessage(Component.text("Hid the bounds of arena '" + arenaName + "'.", NamedTextColor.GREEN));
+                }
+            }, () -> {
+                sender.sendMessage(Component.text("Arena '" + arenaName + "' not fully set up yet! Set its bounds first.", NamedTextColor.RED));
+            });
+            return true;
+        }
+
         if (player == null) {
             sender.sendMessage(Component.text("Must be a player to use this command!", NamedTextColor.RED));
             return true;
@@ -315,9 +351,14 @@ public class SpleefCommand implements TabExecutor {
         ArenaStore store = plugin.getArenaStore();
 
         if (action.equalsIgnoreCase("pos1")) {
-            store.get().set("selection." + arenaName + ".pos1", locationToString(player.getLocation()));
+            Location pos1 = player.getLocation();
+            store.get().set("selection." + arenaName + ".pos1", locationToString(pos1));
             store.save();
             player.sendMessage(Component.text("Position 1 set for arena '" + arenaName + "'.", NamedTextColor.GREEN));
+            if (plugin.getBoundaryPreview().isEnabled()) {
+                plugin.getBoundaryPreview().startSelection(player, arenaName, pos1);
+                player.sendMessage(Component.text("A particle box now follows you - move to the opposite corner and run /spleef arena pos2 " + arenaName, NamedTextColor.YELLOW));
+            }
             return true;
         }
 
@@ -326,12 +367,22 @@ public class SpleefCommand implements TabExecutor {
             store.save();
             player.sendMessage(Component.text("Position 2 set for arena '" + arenaName + "'.", NamedTextColor.GREEN));
 
-            if (store.get().contains("selection." + arenaName + ".pos1")) {
-                Location pos1 = stringToLocation(store.get().getString("selection." + arenaName + ".pos1"));
-                Location pos2 = player.getLocation();
-                createArenaFromSelection(arenaName, pos1, pos2, sender);
-                store.get().set("selection." + arenaName, null);
-                store.save();
+            if (!store.get().contains("selection." + arenaName + ".pos1")) {
+                player.sendMessage(Component.text("Position 1 is missing! Run /spleef arena pos1 " + arenaName + " first.", NamedTextColor.RED));
+                return true;
+            }
+
+            Location pos1 = stringToLocation(store.get().getString("selection." + arenaName + ".pos1"));
+            Location pos2 = player.getLocation();
+            Arena arena = createArenaFromSelection(arenaName, pos1, pos2, sender);
+            store.get().set("selection." + arenaName, null);
+            store.save();
+
+            if (arena != null && plugin.getBoundaryPreview().isEnabled()) {
+                int seconds = plugin.getBoundaryPreview().getShowSeconds();
+                plugin.getBoundaryPreview().showArena(player, arena, seconds);
+                player.sendMessage(Component.text("Bounding box shown with particles for " + seconds
+                        + " second(s) - check it covers the arena you want.", NamedTextColor.AQUA));
             }
             return true;
         }
@@ -353,7 +404,7 @@ public class SpleefCommand implements TabExecutor {
         return true;
     }
 
-    private void createArenaFromSelection(String name, Location pos1, Location pos2, CommandSender sender) {
+    private Arena createArenaFromSelection(String name, Location pos1, Location pos2, CommandSender sender) {
         World world = pos1.getWorld();
         int minX = Math.min(pos1.getBlockX(), pos2.getBlockX());
         int minY = Math.min(pos1.getBlockY(), pos2.getBlockY());
@@ -365,8 +416,10 @@ public class SpleefCommand implements TabExecutor {
         Arena arena = new Arena(name, world, minX, minY, minZ, maxX, maxY, maxZ);
         gameManager.saveArena(arena);
         gameManager.removePending(name);
-        sender.sendMessage(Component.text("Arena '" + name + "' bounds set!", NamedTextColor.GREEN));
+        sender.sendMessage(Component.text("Arena '" + name + "' bounds set! (" + (maxX - minX + 1) + "x"
+                + (maxY - minY + 1) + "x" + (maxZ - minZ + 1) + " blocks)", NamedTextColor.GREEN));
         sender.sendMessage(Component.text("Use /spleef arena addspawn " + name + " to add spawn points.", NamedTextColor.YELLOW));
+        return arena;
     }
 
     private String locationToString(Location loc) {
@@ -455,7 +508,7 @@ public class SpleefCommand implements TabExecutor {
         }
         if (args.length == 2) {
             if (args[0].equalsIgnoreCase("arena")) {
-                return Arrays.asList("create", "pos1", "pos2", "addspawn", "type", "players-needed", "remove").stream()
+                return Arrays.asList("create", "pos1", "pos2", "addspawn", "type", "players-needed", "outline", "remove").stream()
                         .filter(s -> s.startsWith(args[1].toLowerCase()))
                         .collect(Collectors.toList());
             }

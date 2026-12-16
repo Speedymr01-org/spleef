@@ -6,6 +6,7 @@ A classic Spleef minigame plugin for Paper Minecraft servers. Break snow beneath
 
 - **Multiple game modes** — FFA, Solos, Duos, Trios, Quads
 - **Arena management** — Create arenas in-game with selection tools
+- **Particle bounding box** — While an arena is being built its bounds are outlined with particles: the box follows you after `pos1`, stays for a few seconds after `pos2`, and `/spleef arena outline <name> [seconds]` redraws the bounds of an existing arena on demand
 - **Team support** — Color-coded teams with friendly-fire immunity
 - **Block-based economy** — Break a block → get a snowball
 - **Snowball knockback** — Snowballs knock opponents away (no friendly fire)
@@ -39,6 +40,7 @@ All commands use the `/spleef` namespace. Admin commands require `spleef.admin` 
 | `/spleef arena addspawn <name>` | Add a spawn point at your location |
 | `/spleef arena type <name> <type>` | Set game type (ffa/solos/duos/trios/quads) |
 | `/spleef arena players-needed <name> <n>` | Override minimum players |
+| `/spleef arena outline <name> [seconds]` | Show an arena's bounds with particles (run again to hide) |
 | `/spleef start [arena]` | Force-start a game |
 | `/spleef stop [arena]` | Stop a game |
 
@@ -52,6 +54,29 @@ All commands use the `/spleef` namespace. Admin commands require `spleef.admin` 
 | `trios` | 6 | 3 | Teams of 3 |
 | `quads` | 8 | 4 | Teams of 4 |
 
+## Arena Bounds Preview
+
+While an arena is being created its bounds are outlined with particles so you can see the region
+you are selecting:
+
+- After `/spleef arena pos1 <name>` a particle box follows your position (from `pos1` to where you
+  stand) until you run `/spleef arena pos2 <name>`.
+- When `pos2` is set the finished box stays visible for `show-seconds` so you can check the bounds.
+- `/spleef arena outline <name> [seconds]` shows the bounds of an existing arena again; run it a
+  second time to hide them.
+
+```yaml
+arena-preview:
+  enabled: true          # draw the bounds with particles
+  show-seconds: 10       # how long the finished box stays visible after pos2 (1-300)
+  particle: END_ROD      # any particle name (e.g. END_ROD, HAPPY_VILLAGER, GLOW)
+  spacing: 1.0           # distance between particles along an edge, 0.25-4.0 blocks
+```
+
+Particles that need extra data (`DUST`, `BLOCK`, `ITEM`, ...) cannot be drawn as bare dots and fall
+back to `END_ROD`. Very large boxes are sampled more coarsely so one redraw never sends more than
+about 1200 particles.
+
 ## How to Play
 
 1. **Set up an arena:**
@@ -62,6 +87,9 @@ All commands use the `/spleef` namespace. Admin commands require `spleef.admin` 
    /spleef arena addspawn myarena (stand where players should spawn)
    /spleef arena type myarena duos
    ```
+   While you build it a particle box shows the bounds: after `pos1` it follows you until you set
+   `pos2`, and the finished box stays visible for a few seconds so you can check it. Use
+   `/spleef arena outline myarena` any time to see the bounds again (run it twice to hide them).
 
 2. **Add more spawn points** — one per player (run `/spleef arena addspawn myarena` at each spawn location)
 

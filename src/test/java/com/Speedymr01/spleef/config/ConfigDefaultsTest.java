@@ -34,6 +34,10 @@ class ConfigDefaultsTest {
         assertEquals(UpdateChecker.DEFAULT_INTERVAL_MINUTES,
                 config.getInt("update-checking.interval-minutes"),
                 "the bundled polling interval should match UpdateChecker's default");
+        assertTrue(config.getBoolean("arena-preview.enabled"), "arena bounds preview should be on by default");
+        assertEquals(10, config.getInt("arena-preview.show-seconds"));
+        assertEquals("END_ROD", config.getString("arena-preview.particle"));
+        assertEquals(1.0, config.getDouble("arena-preview.spacing"), 1e-9);
         assertEquals(2, config.getInt("config-version"), "the bundled config should be at version 2");
     }
 
@@ -57,5 +61,8 @@ class ConfigDefaultsTest {
         assertFalse(merged.getBoolean("tournament-link"), "owner's existing value should be kept");
         assertTrue(result.added().contains("countdown-seconds"));
         assertTrue(result.added().contains("sounds"));
+        assertTrue(result.added().contains("arena-preview.enabled"),
+                "an older config should gain the arena preview keys");
+        assertEquals("END_ROD", merged.getString("arena-preview.particle"));
     }
 }

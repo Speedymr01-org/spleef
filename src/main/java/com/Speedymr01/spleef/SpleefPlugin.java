@@ -1,6 +1,7 @@
 package com.Speedymr01.spleef;
 
 import com.Speedymr01.spleef.api.SpleefAPI;
+import com.Speedymr01.spleef.arena.BoundaryPreview;
 import com.Speedymr01.spleef.command.SpleefCommand;
 import com.Speedymr01.spleef.config.ConfigUpdater;
 import com.Speedymr01.spleef.game.GameManager;
@@ -28,6 +29,7 @@ public class SpleefPlugin extends JavaPlugin {
     private SpleefMinigameProvider provider;
     private ArenaStore arenaStore;
     private UpdateChecker updateChecker;
+    private BoundaryPreview boundaryPreview;
 
     // GUI handlers for config menu
     private final Map<UUID, BiFunction<Player, Integer, Boolean>> guiHandlers = new HashMap<>();
@@ -96,6 +98,11 @@ public class SpleefPlugin extends JavaPlugin {
 
         this.gameManager = new GameManager(this, arenaStore);
 
+        // Particle preview of arena bounds while an arena is being created
+        this.boundaryPreview = new BoundaryPreview(this);
+        this.boundaryPreview.reloadSettings();
+        getServer().getPluginManager().registerEvents(boundaryPreview, this);
+
         getCommand("spleef").setExecutor(new SpleefCommand(this, gameManager));
         getServer().getPluginManager().registerEvents(new GameListener(this, gameManager), this);
 
@@ -128,6 +135,9 @@ public class SpleefPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (boundaryPreview != null) {
+            boundaryPreview.stopAll();
+        }
         if (provider != null) {
             provider.unregister();
         }
@@ -152,6 +162,10 @@ public class SpleefPlugin extends JavaPlugin {
 
     public ArenaStore getArenaStore() {
         return arenaStore;
+    }
+
+    public BoundaryPreview getBoundaryPreview() {
+        return boundaryPreview;
     }
 
     public UpdateChecker getUpdateChecker() {
